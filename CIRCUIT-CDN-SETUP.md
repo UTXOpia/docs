@@ -49,16 +49,35 @@ rclone sync circuits/cdn-upload/ r2:utxopia-circuits/ --progress \
 Set content types (rclone usually infers; if not, set per-suffix):
 `.wasm → application/wasm`, `.zkey → application/octet-stream`, `.vkey.json → application/json`.
 
-## 6. ⚠️ Cache invalidation on re-setup (important)
+## 6. Enable Cloudflare edge caching
+R2 custom domains only cache Cloudflare's default file types unless a Cache Rule
+makes every circuit artifact eligible. In particular, `.zkey` can otherwise return
+`cf-cache-status: DYNAMIC`.
+
+Create an API token with `Zone > Cache Rules > Edit`, then run:
+```
+export CLOUDFLARE_API_TOKEN=...
+export CLOUDFLARE_ZONE_ID=...
+cd circuits
+bash scripts/configure-cache-rule.sh
+```
+The script idempotently adds or updates one rule for
+`circuit.utxopia.com/circuits/*`, caches successful responses for one year, and
+does not cache error responses. A second verification request should report
+`cf-cache-status=HIT`.
+
+## 7. ⚠️ Cache invalidation on re-setup (important)
 Filenames are **stable** (`joinsplit_2x2.zkey`) but **content changes** every time
-you regenerate the trusted setup (e.g., the C-1 fix). With `immutable` cache headers,
-a stale old zkey would keep serving. Two options:
+you regenerate the R1CS or trusted setup. The circuit build scripts use Circom
+`--O2`; changing from an older O1 build requires new zkeys, vkeys, on-chain
+verifier registrations, and CDN artifacts as one coordinated release. With
+`immutable` cache headers, a stale old zkey would keep serving. Two options:
 - **Purge** the Cloudflare cache for `/circuits/groth16/*` after each re-upload, **or**
 - **Version the path** — upload under `/circuits/v2/groth16/...` and bump
   `NEXT_PUBLIC_CIRCUIT_CDN_URL` / `circuitCdnUrl` accordingly. (Versioning is safer —
   no purge race, and old clients keep working.)
 
-## 7. Point the web at it
+## 8. Point the web at it
 Set in the web deploy env (Vercel → Project → Settings → Environment Variables):
 ```
 NEXT_PUBLIC_CIRCUIT_CDN_URL = https://circuit.utxopia.com
