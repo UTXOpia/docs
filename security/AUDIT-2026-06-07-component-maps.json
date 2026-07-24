@@ -1,0 +1,233 @@
+[
+  {
+    "component": "circuits",
+    "purpose": "Implements privacy-preserving zero-knowledge circuits for Bitcoin UTXO management on Solana/Sui. Provides three main circuit families: JoinSplit (transaction privacy via input/output anonymity sets), Ownership proofs (provable asset ownership for audits), and RangeSum disclosures (privacy-preserving balance attestations). Generates Groth16 proofs that prove transaction validity, balance ownership, and amount constraints without revealing underlying data. Includes Rust tool to export proofs and verification keys for on-chain deployment.",
+    "productionReadiness": {
+      "status": "mostly-ready",
+      "gaps": [
+        "Test coverage incomplete: only Tier1 variants (1x1, 1x2, 2x1, 2x2) have unit tests. Tier2 and larger variants lack equivalent test suite, so integration bugs in 15+ variants are unknown.",
+        "Ownership and RangeSum circuits lack unit tests entirely. Only JoinSplit tested.",
+        "No property-based testing (e.g., fuzz testing with random Merkle trees, invalid path indices, field overflow attempts).",
+        "RangeSum16 chunked attestation is hand-verified in code comments, but no tests confirm SDK attestation computation matches circuit chunking logic.",
+        "sui-groth16-exporter lacks unit tests. G1/G2 point encoding is untested.",
+        "No security audit mentioned. Circuits implement Railgun model but proprietary 3-key derivation differs from reference implementations.",
+        "Hermez Powers of Tau (54 contributors, production-grade) is reliable, but Phase 2 setup entropy is script-provided string (--name, -e flags), not KZG ceremony.",
+        "No formal verification of constraint correctness. Merkle proof logic, nullifier generation, amount conservation rely on circomlib components and ad-hoc review.",
+        "Generated variant instantiation is via string templates (generate-variants.js). No meta-programming verification that all 91 variants compile correctly.",
+        "SUI integration: Arkworks serialization format assumed to match sui::groth16 expectations, but no cross-chain test (e.g., Sui devnet verification).",
+        "EdDSA-Poseidon signature verification uses circomlib implementation. Compatibility with other EdDSA libraries not verified."
+      ]
+    },
+    "publicSurfaces": [
+      "JoinSplit circuit public inputs (merkleRoot, boundParamsHash, nullifiers, commitmentsOut) — public statements in generated proofs",
+      "Ownership proof public inputs (commitment, merkleRoot, threshold, token) — auditor-facing proof interface",
+      "RangeSum proof public inputs (leafIndices, merkleRoot, ceiling, token, attestation) — regulator disclosure interface",
+      "Verification keys (vkey.json) exported to build/joinsplit_*/joinsplit_*.vkey.json — read by SDK and on-chain contracts",
+      "Groth16 proofs (zkey files) generated during setup — used to prove validity of proofs on-chain",
+      "sui-groth16-exporter CLI stdin/stdout — consumes snarkjs JSON, outputs Sui-compatible hex format"
+    ]
+  },
+  {
+    "component": "sui-programs",
+    "purpose": "Privacy-preserving Bitcoin bridge on Sui with SPV light client, Poseidon Merkle commitments, zero-knowledge deposit/transfer/redemption proofs, policy-gated Ika signing, and event-indexing SDK. Enables trustless deposit of BTC to Sui, private transfers, and SPV-verified withdrawals to Bitcoin.",
+    "productionReadiness": {
+      "status": "mostly-ready",
+      "gaps": [
+        "Poseidon parity gate (poseidon-parity module) must run and PASS before any production deployment. If Sui's poseidon_bn254 diverges from circomlibjs, the design is broken (risk A1). STATUS: outstanding (Spec M0 gate).",
+        "StealthAnnounced Move event for transfer note scanning missing (risk E1). Blocks transfer-scanning in SDK. Light change to transact.move + events.move; should be scheduled into production build.",
+        "Nullifier registry is O(n) vector-based (risk C3). No immediate DoS at mainnet launch, but documented for future Table migration. RedemptionQueue also vector-based.",
+        "Indexer cursor advancement non-atomic (risk E4). Raw events, projections, and cursor stored in separate DB writes. Crash mid-sync can lose progress on final page. Spec 06 mitigation: atomic ingestPage with one handle.",
+        "Ika approval-required-before-sign mode (risk D1) not confirmed. dWallet cap holder can sign unapproved messages. Mitigated by completion-time SPV check, but open-Q with Ika SDK if on-chain approval binding exists.",
+        "Segwit malleability (risk B3) accepted; parser tolerates but does not require legacy serialization. Relayer must enforce legacy bytes.",
+        "Bitcoin timestamp wrapping subtraction in retarget (risk B4) manually implemented; no overflow tests yet.",
+        "Reorg pruning (B10) not yet implemented (prune_below accessor exists but not called).",
+        "Mode B (server-side note scanning) should be opt-in / disabled-by-default. Requires viewing-key privacy review (risk E9).",
+        "SDK dry-run error decoding (risk E3) not yet typed; returns confirmed:false instead of throwing.",
+        "Inter-step race in split-transfer plan executor (risk E7) requires coordination; SDK must wait for MerkleRootUpdated between steps."
+      ]
+    },
+    "publicSurfaces": [
+      "Bitcoin light client: /submit_headers (relayer-invoked, open), /verify_tx_inclusion (same-PTB deposit entry point)",
+      "BTC deposit: /complete_deposit (permissionless, SPV-gated, outpoint-deduplicated)",
+      "Transfers: /transact (private, proof-gated, nullifier-recorded)",
+      "Redemptions: /redeem (proof-gated withdrawal request), /mark_processing (UTXO selection), /complete_redemption (SPV-finalization)",
+      "Policy: /ika_policy::approve_signing (admin-created), /ika_policy::consume_approval (signer-called, same-PTB)",
+      "Admin: /pool::initialize (singleton), /pool::set_* (AdminCap-gated), /verifier::register_*_key (AdminCap-gated), /btc_light_client::initialize (adminless, but single genesis trust root)",
+      "Indexer HTTP API: /health, /state, /events, /pool-state, /commitments, /redemption (untrusted RPC interface, assumed reverse-proxy auth)"
+    ]
+  },
+  {
+    "component": "solana-programs",
+    "purpose": "Privacy-preserving Bitcoin to Solana bridge using Pinocchio-optimized Anchor programs. Implements shielded pool with JoinSplit proofs (Groth16), commitment-based privacy model, and multi-token support. Handles stealth deposits, ZK-verified transfers, and proof-checked BTC withdrawals with Ika dWallet integration for custody.",
+    "productionReadiness": {
+      "status": "mostly-ready",
+      "gaps": [
+        "Policy limits hardcoded: MAX_REDEMPTION_AMOUNT_SATS=1 BTC and MAX_MINER_FEE_SATS=50k sats designed for hackathon; bump requires redeployment. Recommend governance-controlled parameters.",
+        "Single-authority pool model: pool.authority controls all critical state (paused, pool_config, vk_registry). No multi-sig or governance delay on authority changes. 48-hour timelock only applies to pool parameter updates (min/max deposit, service fees), not authority transfers.",
+        "ChadBuffer proof accounts are application-controlled (untrusted external data). Authority validation prevents misuse but no formal audit trail.",
+        "Ika integration: trust model depends entirely on Ika dWallet reliability. No fallback signing mechanism. Complete_redemption CPI to Ika is critical path.",
+        "JoinSplit size limited to N+M≤10 due to Solana 1232-byte tx limit. Larger private transactions require protocol redesign (batching or sharding).",
+        "Merkle tree max 65536 commitments (depth=16). When full, requires tree rotation. No dynamic tree expansion.",
+        "SPV confirmation requirement (REQUIRED_CONFIRMATIONS=6 mainnet, 1 devnet) is consensus-minimum but not parametrized. Mutable constants would improve production flexibility.",
+        "No formal security audit documented. Zero-knowledge proof verification (Groth16) is sound but VK hashes must be pre-computed correctly off-chain.",
+        "Compliance model shifted from on-chain PoI to off-chain passive attestation. Attestation registry/screener validation logic lives off-chain; on-chain has no compliance checks.",
+        "Tests minimal: only one integration test file (timelock-pool-update.test.ts). Instruction coverage limited. No regression test suite."
+      ]
+    },
+    "publicSurfaces": [
+      "instruction::INITIALIZE (0)",
+      "instruction::SET_PAUSED (1)",
+      "instruction::SET_POOL_CONFIG (2)",
+      "instruction::REGISTER_TOKEN (8)",
+      "instruction::UPDATE_TOKEN_CONFIG (9)",
+      "instruction::COMPLETE_DEPOSIT (11)",
+      "instruction::SHIELD (12)",
+      "instruction::TRANSACT (13)",
+      "instruction::UNSHIELD (14)",
+      "instruction::REDEEM (15)",
+      "instruction::COMPLETE_REDEMPTION (17)",
+      "instruction::MARK_PROCESSING (18)",
+      "instruction::CANCEL_REDEMPTION (19)",
+      "instruction::ROTATE_TREE (20)",
+      "instruction::REGISTER_DEPOSIT_INTENT (24)",
+      "instruction::VERIFY_DEPOSIT (25)",
+      "instruction::APPROVE_REDEMPTION_SIGNING (27)",
+      "instruction::INIT_VK_REGISTRY (6)",
+      "BTC Light Client SPV interface (cross-program reads)"
+    ]
+  },
+  {
+    "component": "backend",
+    "purpose": "Production Rust backend services for a privacy-preserving Bitcoin bridge deployed on Solana and Sui. Implements deposit tracking (Bitcoin → zkBTC minting), redemption processing (zkBTC burning → Bitcoin withdrawal), event indexing for on-chain Merkle tree synchronization, and header relaying for Bitcoin SPV verification. Supports three signing modes: single-key (POC), FROST threshold (legacy production), and Ika dWallet (v2 native to Solana).",
+    "productionReadiness": {
+      "status": "mostly-ready",
+      "gaps": [
+        "Single-key signer (POC mode) used for testing/devnet; production must use FROST or Ika. Code prevents single-key on mainnet via config validation, but runtime enforcement could be stronger.",
+        "FROST threshold signing is legacy and being decommissioned in favor of Ika dWallet (v2); dual-path support adds complexity.",
+        "Header relayer optional and can be disabled; SPV verification requires headers on-chain. Missing block headers will block deposit verification and cause wedging.",
+        "Error recovery for failed sweeps/verifications relies on retry loop; recovery after catastrophic failures (service crash mid-transaction) not fully tested.",
+        "267 unwrap()/expect() calls across codebase indicate multiple panic points; some are in recovery paths that should gracefully degrade.",
+        "WebSocket listeners (mempool.space, Solana) not fully tested under network failure/reconnection scenarios.",
+        "Rate limiting is in-memory only; cannot be shared across multiple backend instances (no distributed rate limiting).",
+        "Deposit and redemption databases use SQLite; no backup/snapshot mechanism documented.",
+        "Direct vault deposits (Ika mode) auto-detected without API registration; potential for race conditions if multiple signers detect simultaneously.",
+        "TODO comment in solana/client.rs for parent block header PDA handling.",
+        "No comprehensive test coverage for Ika signing mode (pre-alpha) vs FROST path switching.",
+        "Fee calculation and withdrawal limits pulled from on-chain PoolState; stale cache could cause transaction rejections if config changes during operation."
+      ]
+    },
+    "publicSurfaces": [
+      "REST API on port 3001 (configurable via TRACKER_API_PORT / API_PORT)",
+      "Endpoints: GET /api/health, GET /api/withdrawal/status/:id, GET /api/relayer/meta, POST /api/stealth/prepare, GET /api/stealth/status/:id, POST /api/faucet/regtest, POST /api/tree/sync, GET /api/tree/proof, WS /ws/deposits, WS /ws/tree",
+      "WebSocket connections for real-time deposit and tree updates",
+      "Environment variables for configuration (all secrets must come from env, no hardcoded keys)",
+      "Solana RPC interaction via configured UTXOPIA_SOLANA_RPC (devnet/mainnet/custom)",
+      "Bitcoin Esplora API calls via UTXOPIA_BITCOIN_RPC / ESPLORA_URL (mempool.space or local)",
+      "Mempool.space WebSocket for real-time block detection (optional, via MEMPOOL_WS_ENABLED)",
+      "FROST signer server coordination via UTXOPIA_FROST_SIGNER_URLS (if FROST mode)",
+      "Ika dWallet gRPC coordination via UTXOPIA_IKA_GRPC_ENDPOINT (if Ika mode)"
+    ]
+  },
+  {
+    "component": "sdk",
+    "purpose": "Privacy-preserving Bitcoin bridge SDK for Solana and Sui using zero-knowledge proofs (Groth16). Provides cryptographic primitives (Baby Jubjub + Ed25519), stealth address generation, commitment trees, proof generation (JoinSplit), key derivation, and high-level client abstractions for deposits, transfers, and redemptions.",
+    "productionReadiness": {
+      "status": "mostly-ready",
+      "gaps": [
+        "Selective disclosure circuits (Phase 4) not implemented - ownership and range-sum proof generators throw unimplemented errors; circuit designs exist but lack trusted setup",
+        "Sender memo channel (Phase 2) - XChaCha20-Poly1305 encryption implemented but integration with transact flow is incomplete in SDK layer",
+        "React/watcher modules mentioned in package.json exports do not exist in source tree (./react, ./watcher/web, ./watcher/native subpaths)",
+        "Sui adapter note scanning not implemented - getNotes() throws for Sui (requires Sui indexer API)",
+        "SPV verification for Bitcoin (ChadBuffer) is infrastructure-dependent and requires off-chain relay service",
+        "Prover WASM circuit artifacts must be bundled separately - circuits not included in SDK package",
+        "Test coverage sparse for sdk-core, btc-client, sdk-sui (41 test files mostly in main sdk package)",
+        "Mobile prover (mopro-ffi) requires native build step (MoproBindings); not included in source",
+        "Some network-specific constants (e.g., INTERNAL_KEY_HEX for Taproot) use placeholder test values",
+        "Verifying key hashes (vkHashes) are centralized in config - no on-chain registry for JoinSplit variants"
+      ]
+    },
+    "publicSurfaces": [
+      "@utxopia/sdk main export - 40+ cryptographic, key derivation, and protocol functions",
+      "@utxopia/sdk/prover/web - browser/Node.js Groth16 proof generation",
+      "@utxopia/sdk/prover/mobile - React Native mopro-ffi prover",
+      "@utxopia/sdk/stealth - stealth address utilities for receiving",
+      "@utxopia/sdk/bitcoin - Bitcoin/Taproot helpers",
+      "@utxopia/sdk/solana - Solana-specific utilities (connection, priority fees)",
+      "@utxopia/sdk/watcher/* - (declared but unimplemented)",
+      "@utxopia/sdk/react - (declared but unimplemented)",
+      "UTXOpiaClient class - high-level entry point for init, login, balance scanning",
+      "EsploraBitcoinClient - Bitcoin API abstraction",
+      "UTXOpiaSuiAdapter - Sui PTB builder for deposits/transfers",
+      "Solana instruction builders (buildTransactInstruction, buildShieldInstruction, etc.)",
+      "Cryptographic primitives: key derivation (Baby Jubjub + Ed25519), Poseidon hashing, stealth ECDH, EdDSA signing, commitment/nullifier computation"
+    ]
+  },
+  {
+    "component": "web",
+    "purpose": "Privacy-preserving Bitcoin bridge frontend enabling zero-knowledge shielded transfers across Solana and Sui. Provides user interface for deposit, transfer, redemption, and vault management with stealth addressing and cryptographic commitment verification.",
+    "productionReadiness": {
+      "status": "mostly-ready",
+      "gaps": [
+        "Rate limiter is in-memory (not distributed)—multi-instance deployments need Redis-backed rate limiting to prevent abuse across instances",
+        "Relayer keypairs loaded from env vars with no key rotation mechanism—production deployments should use hardware wallets or key vaults (AWS KMS, Hashicorp Vault)",
+        "SPV verification relies on external mempool.space API—no fallback for Esplorá downtime; consider mirroring or running local full node",
+        "No circuit precompilation or caching—proof generation may be slow on first run; consider lazy-loading from CDN",
+        "Test coverage is moderate (34 tests) but does not cover critical paths like relay submission, SPV verification, or key derivation",
+        "Error handling in relay routes logs full error messages to stdout—should scrub sensitive data before logging",
+        "No request signing or CSRF protection on relay endpoints—assumes backend is trusted; consider adding signatures for production",
+        "Sui relayer keypair loading reads from ~/.sui/sui_config/sui.keystore (not secure for production)—should use env vars or vault",
+        "ChadBuffer accounts are not garbage-collected if relay fails—orphaned rent-exempt accounts possible",
+        "No health checks or graceful degradation when backend is unavailable—UI hangs waiting for announcements",
+        "Passkey vault keys are encrypted to localStorage—if browser private storage is compromised, keys are at risk; consider biometric verification requirement",
+        "StoreHydration runs once on app mount—if multiple tabs open, race conditions may occur when deriving keys",
+        "SPV witness stripping is custom implementation—not audited for all SegWit variants (Taproot, nested witness)",
+        "Token price feeds come from single endpoint—no fallback source if price API fails",
+        "Circuit CDN URL is configurable but not validated—malicious CDN could serve fake circuits"
+      ]
+    },
+    "publicSurfaces": [
+      "GET / (landing page - public, no auth)",
+      "GET /vault (vault dashboard - client-side, requires keys or wallet)",
+      "GET /send (transfer form - client-side, requires keys)",
+      "GET /explorer (transaction explorer - public)",
+      "GET /api/pool/stats (public—TVL and volume metrics)",
+      "GET /api/token-prices (public—market prices)",
+      "GET /api/announcements (public—stealth inbox events by address hash)",
+      "GET /api/deposits (public—deposit status)",
+      "GET /api/nullifiers (public—spent nullifier checks)",
+      "GET /api/tree/status (public—commitment tree sync status)",
+      "GET /api/explorer/* (public—transaction history breakdown)",
+      "POST /api/verify (rate-limited to 5/min per IP—SPV deposit verification)",
+      "POST /api/sol/relay (rate-limited—JoinSplit proof relay)",
+      "POST /api/sui/relay (rate-limited—Sui JoinSplit relay)",
+      "GET /api/debug (diagnostic endpoint—no secrets exposed)"
+    ]
+  },
+  {
+    "component": "ops",
+    "purpose": "Orchestration, deployment, testing, and auditing for UTXOpia bridge infrastructure. Provides scripts for network initialization, end-to-end testing, BTC deposit/withdrawal cycles, auditor key management, and cryptographic dWallet setup via Ika. Bridges Bitcoin, Solana, and Sui with on-chain proof verification.",
+    "productionReadiness": {
+      "status": "mostly-ready",
+      "gaps": [
+        "E2E scripts include optional FROST sweep (conditional on binary availability) — some paths may be untested if binary missing",
+        "Auditor prove-ownership and prove-range-sum are compliance stubs (may not generate actual zero-knowledge proofs)",
+        "Encrypt recon probe is experimental (pre-alpha Ika network)",
+        "Some scripts use hardcoded addresses or test accounts (localnet only but should be more explicit)",
+        "Bitcoin regtest Docker compose is pre-alpha Esplora container (not production hardened)",
+        "No explicit rate-limiting or timeout enforcement for gRPC requests to Ika network",
+        "State files (devnet-state.json, localnet-state.json) lack schema validation and backup mechanisms",
+        "DKG phase depends on external Ika network availability (no fallback or mock)",
+        "VK registration skipped if circuits not built (deployment continues with gap)",
+        "SNS subdomain and compliance scripts are stubs (incomplete)"
+      ]
+    },
+    "publicSurfaces": [
+      "signer-server.ts HTTP endpoint (port 3030+) for distributed signing requests",
+      "Bitcoin regtest Esplora API (port 3002 via Docker)",
+      "Solana RPC endpoints (devnet: api.devnet.solana.com, localnet: 127.0.0.1:8899)",
+      "Ika gRPC network (dWallet coordination endpoint)",
+      "Backend API (via BACKEND_URL env var, validates deposits via SPV)",
+      "Deploy scripts expose program IDs and keypair derivation (UTXOPIA_PROGRAM_ID env var override)"
+    ]
+  }
+]

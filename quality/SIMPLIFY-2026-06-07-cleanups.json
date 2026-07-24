@@ -1,0 +1,728 @@
+[
+  {
+    "area": "web:app — Next.js App Router routes + API handlers",
+    "title": "Extract ChadBuffer operations to shared lib",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/verify/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sol/relay/route.ts"
+    ],
+    "rationale": "Both routes duplicate ~150 lines of identical ChadBuffer upload/close logic. Extracting to a shared utility eliminates duplication and centralizes buffer management behavior.",
+    "sketch": "Move uploadDataToBuffer, closeBuffer, and CHADBUFFER constants to @/lib/server/chadbuffer.ts. Both route handlers import and call the utility instead of reimplementing.",
+    "impact": "high",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 150
+  },
+  {
+    "area": "web:app — Next.js App Router routes + API handlers",
+    "title": "Consolidate hex encoding/decoding utilities",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/faucet/regtest/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sui/relay/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sol/relay/route.ts"
+    ],
+    "rationale": "Three routes independently implement hexToBytes and hex encoding helpers. These are identical/near-identical and should be centralized to avoid maintenance burden and inconsistencies.",
+    "sketch": "Create @/lib/encoding.ts with hexToBytes, hex (Buffer.toString), and concatBytes. Import in all three routes instead of local definitions.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 35
+  },
+  {
+    "area": "web:app — Next.js App Router routes + API handlers",
+    "title": "Extract Esplora fetch-error pattern to helper",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/verify/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/merkle/proof/route.ts"
+    ],
+    "rationale": "Both routes repeat the pattern: fetch → check !resp.ok → throw with formatted error message. This boilerplate can be a single fetchWithError(url, label) helper that checks status and throws consistently.",
+    "sketch": "Create @/lib/server/esplora.ts with fetchWithError(url, label) that wraps fetch and throws on non-ok. Update verify/route.ts and merkle/proof/route.ts to use it instead of inline checks.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 20
+  },
+  {
+    "area": "web:app — Next.js App Router routes + API handlers",
+    "title": "Unify rate-limit check boilerplate across routes",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/verify/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sol/relay/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sui/relay/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sns/register/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sui/suins/claim/route.ts"
+    ],
+    "rationale": "All five routes duplicate the same rate-limit check → 429 response pattern. Creating a middleware or decorator helper eliminates ~10 lines per route.",
+    "sketch": "Create @/lib/server/rate-limit-middleware.ts with handleRateLimit(request, key, opts) that returns an error response or null. Routes call it at entry and early-return on error.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 40
+  },
+  {
+    "area": "web:app — Next.js App Router routes + API handlers",
+    "title": "Extract hex validation helper for circuit params",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sol/relay/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sui/relay/route.ts"
+    ],
+    "rationale": "Both relay routes duplicate the same hex field validation: validateHex(value, name, expectedBytes). Extracting to a shared utility removes 20+ lines of duplication.",
+    "sketch": "Move validateHex, validateHexField to @/lib/encoding.ts. Both relay routes import and use instead of local implementations.",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 25
+  },
+  {
+    "area": "web:app — Next.js App Router routes + API handlers",
+    "title": "Consolidate circuit dimension & array length validation",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sol/relay/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sui/relay/route.ts"
+    ],
+    "rationale": "Both routes validate the same circuit parameters (nInputs, nOutputs, nullifiers.length, commitments.length, stealth data count). This validation can be a single function that checks all constraints.",
+    "sketch": "Create validateCircuitParams(body: RelayRequest | SuiRelayRequest, mode) in @/lib/relay-validation.ts. Both routes call it once instead of scattered validation.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 30
+  },
+  {
+    "area": "web:app — Next.js App Router routes + API handlers",
+    "title": "Extract network config resolution wrapper",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/faucet/regtest/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sol/relay/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sui/relay/route.ts"
+    ],
+    "rationale": "Three routes repeat pattern: detectNetworkFromRequest → getNetworkConfig → validate required fields → throw/return 400/503. Extracting to resolveRelayConfig() eliminates boilerplate.",
+    "sketch": "Create @/lib/server/relay-config.ts with resolveRelayConfig(request, chain?) that returns config or error response. Routes call once at entry.",
+    "impact": "low",
+    "risk": "medium",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 20
+  },
+  {
+    "area": "web:app — Next.js App Router routes + API handlers",
+    "title": "Remove unused imports in large API routes",
+    "kind": "brevity",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/faucet/regtest/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/verify/route.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/app/api/sol/relay/route.ts"
+    ],
+    "rationale": "Large routes often import utilities that are later removed or refactored away. Auditing imports (especially from SDK, buffer ops, and encoding) after extractions will reduce clutter.",
+    "sketch": "After consolidating ChadBuffer and hex utilities, run dead-code analysis on imports. Remove any now-unused SDK re-exports or Buffer operation imports.",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 15
+  },
+  {
+    "area": "web:components",
+    "title": "Deduplicate unused error component exports",
+    "kind": "dead-code",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/ui/error-message.tsx",
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/ui/error-display.tsx",
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/ui/index.ts"
+    ],
+    "rationale": "ErrorMessage is exported from ui/index.ts but never imported anywhere in the codebase. ErrorDisplay and InlineError serve similar roles with different styling. ErrorMessage provides no unique value and adds API surface to maintain.",
+    "sketch": "Remove ErrorMessage export/component entirely. Keep ErrorDisplay (more feature-rich with title, retry action, styling flexibility) and InlineError (minimal inline variant). Both are unused currently but kept for potential future UI consistency.",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 17
+  },
+  {
+    "area": "web:components",
+    "title": "Extract shared Modal base template to reduce duplication",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/onboarding-modal.tsx",
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/auth-modal.tsx",
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/ui/confirm-dialog.tsx",
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/send/review-modal.tsx"
+    ],
+    "rationale": "All modals repeat identical Dialog.Content className patterns: 'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50', 'w-[90vw] max-w-md p-6 rounded-[20px]', 'bg-card border border-gray/30', animation classes. This 80+ char block is copy-pasted across 4+ modal files with only width tweaks.",
+    "sketch": "Create ModalContent wrapper component that handles the fixed positioning, sizing, and animation boilerplate. Before: cn('fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50', 'w-[90vw] max-w-md p-6 rounded-[20px]', ...). After: <ModalContent maxWidth='md'>{children}</ModalContent>.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 45
+  },
+  {
+    "area": "web:components",
+    "title": "Consolidate color config objects in UI primitives",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/ui/feature-card.tsx",
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/ui/flow-page-layout.tsx"
+    ],
+    "rationale": "Both feature-card and flow-page-layout define nearly identical colorConfig maps with 5 colors (btc, privacy, sol, purple, gray), each mapping to identical keys (iconBg, iconBorder, iconText, badgeBg, badgeBorder, badgeText, hoverBorder, hoverBg). This is ~90 lines of duplicated config that should be a shared constant.",
+    "sketch": "Extract colorConfig to a shared lib file (e.g., /lib/ui-color-config.ts) with type ColorTheme. Both components import and reuse instead of defining locally. Reduces each component by ~40 lines.",
+    "impact": "high",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 85
+  },
+  {
+    "area": "web:components",
+    "title": "Extract wallet-picker UI pattern from ShieldFlow",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/shield-flow.tsx"
+    ],
+    "rationale": "ShieldFlow (630 lines) contains a 40-line wallet picker dropdown (lines 363-390) with hardcoded button layout, icon, and two wallet options (Xverse, UniSat). This exact pattern repeats inline. Extracting to a small component (BitcoinWalletPicker) improves readability and reusability.",
+    "sketch": "Move wallet picker dropdown JSX (button + menu items) to <BitcoinWalletPicker btcWallet={btcWallet} networkId={networkId} showPicker={showWalletPicker} onPickerChange={setShowWalletPicker} />. Reduces shield-flow.tsx complexity, enables reuse elsewhere.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 35
+  },
+  {
+    "area": "web:components",
+    "title": "Remove unused prop drilling in ChainDepositPage theme object",
+    "kind": "over-abstraction",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/vault/chain-deposit-page.tsx"
+    ],
+    "rationale": "ChainDepositPage accepts a theme prop with 4 optional className overrides (unlockCardClassName, unlockIconClassName, connectedAccountClassName, addressCardClassName, addressButtonClassName, addressCodeClassName). This adds 6 props to the interface for marginal styling customization. Most callers don't use theme at all.",
+    "sketch": "Remove theme object prop entirely. Use direct CSS variables or adopt a simpler tone/variant enum if theming is truly needed. Simplify props from 11 to 5, reducing signature bloat.",
+    "impact": "medium",
+    "risk": "medium",
+    "behaviorPreserving": false,
+    "estLinesRemoved": 20
+  },
+  {
+    "area": "web:components",
+    "title": "Extract empty-state icon + text pattern to primitive",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/stealth-inbox/EmptyInbox.tsx",
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/error-boundary.tsx"
+    ],
+    "rationale": "Both EmptyInbox and ErrorBoundary repeat the same centered icon pattern: <div className='flex justify-center'><div className='rounded-full bg-X/10 p-4'><Icon /></div></div>. This 4-line block is a micro-abstraction that appears in multiple empty/error states.",
+    "sketch": "Create <CenteredIconBadge icon={Icon} bg='privacy/10' size='lg' /> component. Both use it: <CenteredIconBadge icon={Inbox} bg='gray/10' size='lg' />. Saves 4 lines per use, 20+ lines total.",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 16
+  },
+  {
+    "area": "web:components",
+    "title": "Simplify HoldButton interval cleanup with useEffect-like pattern",
+    "kind": "efficiency",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/ui/hold-button.tsx"
+    ],
+    "rationale": "HoldButton manages interval state across startHold and cancelHold callbacks, storing ref and manually clearing. The progress tracking logic (lines 68-79) calculates progress as a percentage in the interval, then clears and calls onComplete. This can be streamlined by deriving elapsed time on each render tick instead of interval-based state mutations.",
+    "sketch": "Use requestAnimationFrame + cleanup on unmount instead of setInterval. Reduce ref mutations from 3 to 1, eliminate manual interval cleanup boilerplate. Tighter state flow, same behavior.",
+    "impact": "low",
+    "risk": "medium",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 12
+  },
+  {
+    "area": "web:components",
+    "title": "Extract shared 'copy to clipboard' + icon toggle logic",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/shield-flow.tsx",
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/stealth-inbox/InboxItem.tsx"
+    ],
+    "rationale": "Both ShieldFlow (lines 339-343) and InboxItem (lines 80-85) implement identical copy-to-clipboard with icon toggle (Copy → Check → Copy again after 1500ms). ShieldFlow reimplements this inline instead of using CopyButton component from ui/copy-button.tsx.",
+    "sketch": "Replace ShieldFlow's inline copy logic with <CopyButton text={btcWallet.address} label='BTC address' variant='btc' />. Both files now use consistent copy behavior from single source.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 8
+  },
+  {
+    "area": "web:components",
+    "title": "Reduce prop count in send form by extracting detection result utility",
+    "kind": "over-abstraction",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/send/send-form.tsx"
+    ],
+    "rationale": "SendForm tracks 4 separate state variables for recipient validation (detection, snsState, recipientValid, recipientType) across 150+ lines of useEffect and conditional logic (lines 177-280). These are interdependent — detection.type drives snsState lookups, which compute recipientValid. This could be a single derived state hook.",
+    "sketch": "Create useRecipientValidation(input, chainId) hook that returns {type, meta, name, isValid}. SendForm calls hook once, destructures result. Reduces 4 state vars to 1, 80 lines to 15.",
+    "impact": "high",
+    "risk": "medium",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 65
+  },
+  {
+    "area": "web:components",
+    "title": "Deduplicate dialog overlay patterns across Modal components",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/onboarding-modal.tsx",
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/auth-modal.tsx",
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/ui/confirm-dialog.tsx"
+    ],
+    "rationale": "All three modals repeat identical Dialog.Overlay: 'fixed inset-0 bg-black/60 backdrop-blur-sm z-50 animate-in fade-in-0'. This exact string is hardcoded in 3 files. Should be a constant or wrapper component.",
+    "sketch": "Define MODAL_OVERLAY_CLASSNAME = 'fixed inset-0 bg-black/60 backdrop-blur-sm z-50 animate-in fade-in-0' in lib/ui-constants.ts or create <ModalOverlay /> component. All modals use it.",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 3
+  },
+  {
+    "area": "web:components",
+    "title": "Extract shared address display & copy pattern",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/vault/private-utxo-address-card.tsx",
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/shield-flow.tsx",
+      "/Users/zeusnetwork/projects/utxopia/web/src/components/stealth-address-card.tsx"
+    ],
+    "rationale": "Three components render truncated addresses with copy buttons in nearly identical layouts: address code block + copy/check icon toggle. ShieldFlow has inline implementation (lines 332-346), stealth-address-card and private-utxo-address-card duplicate similar patterns. Should use shared <AddressDisplay /> primitive.",
+    "sketch": "Create <AddressDisplay address={addr} truncate={true} variant='btc' onCopy={handler} /> that handles truncation, copy state, icon swap. Each component reduces by 15-20 lines.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 40
+  },
+  {
+    "area": "web:lib (UTXOpia frontend libraries)",
+    "title": "Extract shared hex/bytes conversion utilities to reduce duplication",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/deposit-op-return.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/sui/explorer.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/api/rpc-fallback.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/claim-utils.ts"
+    ],
+    "rationale": "4 files independently implement bytesToHex/hexToBytes with same logic. Merging into a single utility in lib/utils.ts eliminates duplicate hex encoding (padStart(2,'0'), padStart(64,'0')) and reduces LOC by ~40 lines while making maintenance easier.",
+    "sketch": "Create lib/utils/hex.ts with: hexToBytes(hex:string):Uint8Array, bytesToHex(bytes:Uint8Array):string, toHex64(value:bigint|Uint8Array):string. Replace inline implementations in deposit-op-return.ts, sui/explorer.ts, api/rpc-fallback.ts, claim-utils.ts.",
+    "impact": "high",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 40
+  },
+  {
+    "area": "web:lib (UTXOpia frontend libraries)",
+    "title": "Consolidate type field extractors (bytesField, bigintField, numberField, stringField)",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/chain-inbox.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/sui/explorer.ts"
+    ],
+    "rationale": "Both files define near-identical field extraction functions with different signatures (one returns null, one undefined). Extracting to shared lib/utils/fields.ts consolidates 25 LOC of duplicated logic. Chain-inbox version (returns null) is more consistent for type safety.",
+    "sketch": "Create lib/utils/fields.ts with exported bytesField(val,reverse?):Uint8Array|null, bigintField(val):bigint|null, numberField(val):number|null, stringField(val):string|null. Import in both files, remove local definitions.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 25
+  },
+  {
+    "area": "web:lib (UTXOpia frontend libraries)",
+    "title": "Replace repeated padStart(64,'0') patterns with helper function",
+    "kind": "brevity",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/deposit-op-return.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/chain-inbox.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/commitment-index.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/sui/explorer.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/claim-utils.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/token-map.ts"
+    ],
+    "rationale": "11 occurrences of `toString(16).padStart(64,'0')` across 6 files. Single function `toHex64(bigint):string` saves 3 chars per call × 11 = 33 chars, more importantly standardizes the formatting and reduces visual noise.",
+    "sketch": "Add toHex64(value:bigint|Uint8Array):string helper. Before: `value.toString(16).padStart(64,'0')` → After: `toHex64(value)`.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 5
+  },
+  {
+    "area": "web:lib (UTXOpia frontend libraries)",
+    "title": "Extract Poseidon lazy-initialization pattern to reusable utility",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/commitment-index.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/claim-utils.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/sui/explorer.ts"
+    ],
+    "rationale": "All three files independently manage promise-based lazy initialization of Poseidon. The pattern `if (initialized) return; if (promise) return promise; promise = init().then(...)` appears 3 times. Extract to lib/utils/poseidon-lazy.ts as reusable: ensurePoseidonInit():Promise<void>.",
+    "sketch": "Create lib/utils/poseidon-lazy.ts with ensurePoseidonInit():Promise<void>. Replace inline initialization in commitment-index.ts (lines 43-52), claim-utils.ts (line 39), sui/explorer.ts (line 89).",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 15
+  },
+  {
+    "area": "web:lib (UTXOpia frontend libraries)",
+    "title": "Simplify bigint-to-number conversion with MAX_SAFE_INTEGER boundary check helper",
+    "kind": "brevity",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/chain-inbox.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/sui/explorer.ts"
+    ],
+    "rationale": "Pattern `if (big == null || big > BigInt(Number.MAX_SAFE_INTEGER)) return null; return Number(big)` appears 2 times verbatim. Extract as `safeBigintToNumber(val:bigint|null):number|null` to consolidate bounds checking and make intent clearer.",
+    "sketch": "Add to lib/utils/fields.ts: safeBigintToNumber(value:bigint|null):number|null { if(value==null||value>BigInt(Number.MAX_SAFE_INTEGER))return null; return Number(value); }",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 3
+  },
+  {
+    "area": "web:lib (UTXOpia frontend libraries)",
+    "title": "Remove test-only bytesToHex duplication in deposit-op-return.test.ts",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/deposit-op-return.test.ts"
+    ],
+    "rationale": "Test file defines bytesToHex locally (line 74-76) despite deposit-op-return.ts exporting it (line 109). Import and reuse the production function in tests to eliminate 3 LOC.",
+    "sketch": "In deposit-op-return.ts: add `export` to bytesToHex function at line 109. In test: import bytesToHex, delete local definition at line 74-76.",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 3
+  },
+  {
+    "area": "web:lib (UTXOpia frontend libraries)",
+    "title": "Merge duplicate field extractor implementations in sui/explorer.ts",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/sui/explorer.ts"
+    ],
+    "rationale": "Within sui/explorer.ts alone, bytesField and numberField both call stringField internally. The `bytesField` implementation manually loops over array with `Number.isInteger` check (lines 364-368), which mirrors the validation already in the field extractors. Consolidate by calling bigintField→numberField chain.",
+    "sketch": "bytesField(value,reverse) can reuse Array indexing: call Array.isArray check first, then use existing validation pattern. Reduces 5 LOC.",
+    "impact": "low",
+    "risk": "medium",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 5
+  },
+  {
+    "area": "web:lib (UTXOpia frontend libraries)",
+    "title": "Extract try-catch JSON.parse pattern to safe parser utility",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/sui/client.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/commitment-index.ts"
+    ],
+    "rationale": "Pattern `try { return JSON.parse(x) } catch { return null }` appears in sui/client.ts twice and commitment-index.ts. Extract as `safeJsonParse<T>(text:string):T|null` to consolidate 6 LOC.",
+    "sketch": "Add to lib/utils/json.ts: safeJsonParse<T>(text:string):T|null { try { return JSON.parse(text); } catch { return null; } }. Use in sui/client.ts lines 128, 149.",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 6
+  },
+  {
+    "area": "web:lib (UTXOpia frontend libraries)",
+    "title": "Extract common bigint field parsing pattern to validation utility",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/chain-inbox.ts",
+      "/Users/zeusnetwork/projects/utxopia/web/src/lib/sui/explorer.ts"
+    ],
+    "rationale": "Pattern `typeof value === 'number' && Number.isFinite(value) ? BigInt(Math.trunc(value)) : ...` for coercing numbers to BigInt with safety checks appears identically in both files. Extract as `coerceToBigint(value:unknown):bigint|null`.",
+    "sketch": "Add to lib/utils/fields.ts: coerceToBigint(value:unknown):bigint|null. Handles number, string, bigint cases with proper bounds.",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 4
+  },
+  {
+    "area": "sdk/packages (TypeScript SDK packages)",
+    "title": "Consolidate hexToBytes/bytesToHex duplicates to single source",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/crypto.ts",
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/instructions.ts",
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/chadbuffer.ts",
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/core/mempool.ts",
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/btc-client/src/op-return.ts"
+    ],
+    "rationale": "hexToBytes and bytesToHex have identical implementations duplicated across 5 files. These are canonical utility functions. crypto.ts exports them via the public API; instructions.ts, chadbuffer.ts, core/mempool.ts, and btc-client all redefine them locally. This adds maintenance burden and code bloat.",
+    "sketch": "crypto.ts already exports these. Remove the duplicate implementations from instructions.ts, chadbuffer.ts, core/mempool.ts, and btc-client/op-return.ts, importing from crypto instead (or from @utxopia/sdk for public packages). Only btc-client needs a local helper since it's a separate package without crypto dependency.",
+    "impact": "high",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 45
+  },
+  {
+    "area": "sdk/packages (TypeScript SDK packages)",
+    "title": "Remove unused isPoseidonReady export from note.ts",
+    "kind": "dead-code",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/note.ts",
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/index.ts"
+    ],
+    "rationale": "isPoseidonReady is exported from note.ts and re-exported from index.ts, but never imported or called anywhere in the codebase (grepped across all src, test, scripts). It's a vestigial API from legacy Poseidon initialization that's now a no-op. Removing reduces API surface.",
+    "sketch": "Delete isPoseidonReady() from note.ts (2 lines) and remove it from the main index.ts export list. Keep initPoseidon() since tests still call it (even though it's also a no-op for circom mode).",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 4
+  },
+  {
+    "area": "sdk/packages (TypeScript SDK packages)",
+    "title": "Consolidate note serialization helpers into generic utility",
+    "kind": "over-abstraction",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/note.ts"
+    ],
+    "rationale": "Three parallel serialize/deserialize pairs exist: Note, StealthNote, and JoinSplitNote. Each follows the same pattern: bigint fields → toString(), string fields → BigInt(). A generic serializeBigints() helper would eliminate 60+ lines of repetitive boilerplate.",
+    "sketch": "Create: function serializeBigints<T extends Record<string, bigint | unknown>>(obj: T, bigintFields: (keyof T)[]): Record<string, string | unknown> { return Object.entries(obj).reduce(...) }. Then: serializeNote() becomes serializeJoinSplitNote = () => serializeBigints(note, ['npk', 'token', 'amount', 'random', 'commitment']). Apply to all three types.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 60
+  },
+  {
+    "area": "sdk/packages (TypeScript SDK packages)",
+    "title": "Remove redundant getNotePublicKeyX helper (unused)",
+    "kind": "dead-code",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/note.ts",
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/index.ts"
+    ],
+    "rationale": "getNotePublicKeyX() is a thin wrapper that multiplies note.nullifier by BABYJUB_BASE8 and extracts .x. It's only used internally in computeNoteCommitment() within the same file. Exporting it adds API surface for a 3-line computation that clients can easily do themselves if needed.",
+    "sketch": "Inline: const pubKeyX = babyJubMul(note.nullifier, BABYJUB_BASE8).x directly into computeNoteCommitment(), remove the exported function and its test coverage.",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": false,
+    "estLinesRemoved": 8
+  },
+  {
+    "area": "sdk/packages (TypeScript SDK packages)",
+    "title": "Remove chadbuffer's local hexToBytes (private), use crypto import",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/chadbuffer.ts"
+    ],
+    "rationale": "chadbuffer.ts defines a private hexToBytes() (line 400) identical to crypto.ts. It's only used locally 2× (lines 512, 712). Importing from crypto saves 6 lines and reduces duplication.",
+    "sketch": "Replace: function hexToBytes(hex: string) { ... } with import { hexToBytes } from './crypto'; Keep bytesToHex() export as-is (it's genuinely exported from this module's public API).",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 6
+  },
+  {
+    "area": "sdk/packages (TypeScript SDK packages)",
+    "title": "Move common Buffer/Uint8Array setup logic to shared helper",
+    "kind": "brevity",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/note.ts",
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/stealth.ts"
+    ],
+    "rationale": "Both note.ts and stealth.ts frequently create Uint8Array(32) and set it with bigintToBytes(). Pattern: commitmentBytes = bigintToBytes(commitment); nullifierHashBytes = bigintToBytes(nullifierHash); appears 5+ times. A helper 'toBytes32' would clarify intent.",
+    "sketch": "Create: function toBytes32(val: bigint): Uint8Array { return bigintToBytes(val); } (or extend crypto.ts's bigintToBytes with a name alias). Use it in computeNoteCommitment(), updateNoteWithHashes(), createStealthNote(), updateStealthNoteWithHashes() to reduce repetition and signal semantic meaning.",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 12
+  },
+  {
+    "area": "sdk/packages (TypeScript SDK packages)",
+    "title": "Remove async initPoseidon wrapper from note.ts (duplicate of poseidon.ts)",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/note.ts",
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/poseidon.ts",
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/index.ts"
+    ],
+    "rationale": "note.ts exports initPoseidon() and isPoseidonReady() which are also exported from poseidon.ts via index.ts. Tests import from poseidon.ts directly. Having these in note.ts is redundant—note.ts should delegate to poseidon.ts's versions or remove them entirely.",
+    "sketch": "Delete initPoseidon() and isPoseidonReady() from note.ts. Update index.ts to import both only from poseidon.ts. Keep the exports as-is so the public API remains unchanged.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 14
+  },
+  {
+    "area": "sdk/packages (TypeScript SDK packages)",
+    "title": "Consolidate repeated stealth commitment verification logic",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/stealth.ts"
+    ],
+    "rationale": "The pattern 'computeJoinSplitCommitmentSync(npk, tokenId, amount)' followed by 'bytesToBigint(ann.commitment)' === expectedCommitment appears 4+ times in scanUnifiedNotes/scanAnnouncements. Extracting this as verifyCommitment(expectedBigint, actualBytes) eliminates redundancy.",
+    "sketch": "Create: function verifyCommitmentMatch(expectedBigint: bigint, actualBytes: Uint8Array): boolean { return expectedBigint === bytesToBigint(actualBytes); }. Replace the repeated if(...) { throw/continue } blocks with a call to this helper.",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 20
+  },
+  {
+    "area": "sdk/packages (TypeScript SDK packages)",
+    "title": "Remove needless bytesToHex export from chadbuffer.ts (re-export from crypto)",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/chadbuffer.ts",
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/index.ts"
+    ],
+    "rationale": "chadbuffer.ts defines and exports bytesToHex() which is identical to crypto.ts's version. The main index.ts imports it from crypto.ts. If chadbuffer needs it internally, import it; don't re-export it as a public API. This reduces API bloat.",
+    "sketch": "In chadbuffer.ts: import { bytesToHex } from './crypto' instead of defining it. Remove the local export. Callers of bytesToHex should import from crypto.ts or @utxopia/sdk (which re-exports from crypto).",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 5
+  },
+  {
+    "area": "sdk/packages (TypeScript SDK packages)",
+    "title": "Deduplicate bigintToBytes zero-padding logic across note types",
+    "kind": "efficiency",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/note.ts"
+    ],
+    "rationale": "Each note type (Note, StealthNote, JoinSplitNote) manually calls bigintToBytes() for each field and stores it in a dedicated Bytes field (commitmentBytes, nullifierHashBytes, etc.). This pattern is unnecessary—clients can convert on demand. Storing raw bytes for every field inflates object size.",
+    "sketch": "Remove all *Bytes fields from Note, StealthNote, and JoinSplitNote interfaces. Clients who need bytes can call bigintToBytes(note.commitment) themselves. This eliminates 4 Uint8Array allocations per note, saves ~128 bytes per note in memory, and clarifies the distinction between 'stored' and 'derived' values.",
+    "impact": "high",
+    "risk": "medium",
+    "behaviorPreserving": false,
+    "estLinesRemoved": 35
+  },
+  {
+    "area": "sdk/packages (TypeScript SDK packages)",
+    "title": "Consolidate bigintToBytes and deriveMasterKey into a scalable pattern",
+    "kind": "over-abstraction",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/sdk/packages/sdk/src/note.ts"
+    ],
+    "rationale": "The deriveFromMaster() function manually builds a 37-byte buffer (master || index || domain) and hashes it. This pattern of 'hash-then-mod-field' is repeated in keys.ts and stealth.ts as well. A shared hashToFieldElement() would clarify intent and reduce duplication.",
+    "sketch": "Create: function hashToFieldElement(data: Uint8Array): bigint { const hash = sha256Hash(data); return bytesToBigint(hash) % BN254_FIELD_PRIME; }. Replace the inline computation in deriveFromMaster(), and use in keys.ts's deriveKeysFromAuthSignature().",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true,
+    "estLinesRemoved": 18
+  },
+  {
+    "area": "backend",
+    "title": "Eliminate double-clone of RedemptionTracking in try_complete_redemption",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/backend/src/redemption/service.rs"
+    ],
+    "rationale": "At line 1362, tracking is cloned into entry, then entry is cloned again before upsert(). Entry is passed to call_complete_and_cleanup which takes ownership, making the second clone wasteful. Can pass entry by value after upsert.",
+    "sketch": "Line 1362: upsert(entry.clone()).await → upsert(entry.clone()).await, then pass entry (already cloned once) to next fn instead of cloning twice total",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true
+  },
+  {
+    "area": "backend",
+    "title": "Unnecessary clone of tracking before mutation in try_complete_redemption reset path",
+    "kind": "efficiency",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/backend/src/redemption/service.rs"
+    ],
+    "rationale": "At line 1162, tracking is cloned to entry before mutating fields. Can use std::mem::take or directly construct new state instead of full clone+modify pattern for the reset-to-awaiting-confirmation path.",
+    "sketch": "Instead of let mut entry = tracking.clone(); entry.local_status = ..., construct RedemptionTracking { local_status: ..., ..tracking } using struct update syntax or selectively update key fields",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true
+  },
+  {
+    "area": "backend",
+    "title": "Redundant clone of pool_receive_address config string",
+    "kind": "efficiency",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/backend/src/deposit_tracker/service.rs"
+    ],
+    "rationale": "pool_receive_address is cloned 7 times throughout the service when passed to mark_sweep_broadcast() and record.pool_address assignment. Use &str references in function signatures or move to a const/cached copy.",
+    "sketch": "Change mark_sweep_broadcast signature from String to &str, or store pool_receive_address as &'static str if immutable after config load",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true
+  },
+  {
+    "area": "backend",
+    "title": "Convert String-based error returns in main.rs to structured error type",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/backend/src/main.rs"
+    ],
+    "rationale": "11 functions return Result<X, String> with repeated .map_err(|e| format!(...)) chains (lines 187, 190, 194, 242, 245, 247, 249, 259). A custom enum error type with #[from] derives would eliminate boilerplate and improve error handling.",
+    "sketch": "#[derive(thiserror::Error)] ConfigError enum with variants, then #[from] attrs → .map_err(|e| ConfigError::InvalidPubkey(e))? becomes automatic",
+    "impact": "high",
+    "risk": "low",
+    "behaviorPreserving": true
+  },
+  {
+    "area": "backend",
+    "title": "Collapse repetitive payer keypair loading across create_*_service functions",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/backend/src/main.rs"
+    ],
+    "rationale": "create_frost_service (lines 197-209), create_ika_service (lines 261-273), and create_single_key_service (lines 134-146) all have identical payer keypair loading logic. Extract to shared helper function.",
+    "sketch": "fn load_and_set_payer_keypair(sol_client: &mut SolClient) -> Result<(), String> { ... } called from all three functions",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true
+  },
+  {
+    "area": "backend",
+    "title": "Streamline env var reading with repeated or_else chains",
+    "kind": "brevity",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/backend/src/main.rs"
+    ],
+    "rationale": "Lines 134, 197, 261 all use env::var(...).or_else(|_| env::var(...)) to check multiple env var names. Consolidate with a small helper macro or function to reduce repetition.",
+    "sketch": "fn get_keypair_env() -> Result<String> { env::var(\"RELAYER_KEYPAIR\").or_else(|_| env::var(\"VERIFIER_KEYPAIR\")) } replaces 3 identical patterns",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true
+  },
+  {
+    "area": "backend",
+    "title": "Replace clone-then-access pattern in deposit_tracker service",
+    "kind": "efficiency",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/backend/src/deposit_tracker/service.rs"
+    ],
+    "rationale": "Lines 1305, 1333 clone deposit_txid/deposit_vout from record, match to bind, then use. Can use pattern match with reference or as_ref() to avoid clone in match branches.",
+    "sketch": "Line 1305: match record.deposit_txid.clone() { Some(txid) => txid, None => ... } → match &record.deposit_txid { Some(txid) => txid.clone(), None => ... } or use .as_ref() combinator",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true
+  },
+  {
+    "area": "backend",
+    "title": "Avoid unnecessary clone of mutable record before state mutation",
+    "kind": "efficiency",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/backend/src/deposit_tracker/service.rs"
+    ],
+    "rationale": "Lines 1356-1362 in verify_direct_vault_deposit: record is fetched from DB, cloned into mut entry, fields updated, then both record and entry have overlapping state. Can modify record in-place or avoid re-fetch.",
+    "sketch": "Reuse the already-fetched record at line 1328 instead of re-querying DB at 1356-1359, mutate once, and save",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true
+  },
+  {
+    "area": "backend",
+    "title": "Deduplicate RedemptionTracking struct initialization across process_new_redemption variants",
+    "kind": "duplication",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/backend/src/redemption/service.rs"
+    ],
+    "rationale": "Lines 680–698, 726–744, 872–890, 1070–1088 each construct RedemptionTracking with nearly identical boilerplate (pda_address.clone(), requester.clone(), etc.). Extract factory helper or use Default + builder pattern.",
+    "sketch": "fn new_tracking(pda: &ParsedRedemption, btc_txid: Option<String>, status: LocalRedemptionStatus) -> RedemptionTracking { ... } reduces 4x 18-line blocks to 1 reusable function",
+    "impact": "medium",
+    "risk": "low",
+    "behaviorPreserving": true
+  },
+  {
+    "area": "backend",
+    "title": "Use string references instead of cloning in PoolUtxo construction loop",
+    "kind": "efficiency",
+    "files": [
+      "/Users/zeusnetwork/projects/utxopia/backend/src/redemption/service.rs"
+    ],
+    "rationale": "Line 460: script_hex.clone() is called inside .map() for every UTXO when the same script applies to all. Move clone outside loop or use Arc if needed.",
+    "sketch": "Compute script_pubkey once before .into_iter().map() (lines 453–462), then either reuse &script_hex in closure or clone once after filtering",
+    "impact": "low",
+    "risk": "low",
+    "behaviorPreserving": true
+  }
+]
