@@ -14,7 +14,7 @@ deployment.
 | 3 | Minor | Token service fees are immutable after registration so pending BTC deposits cannot be repriced retroactively. |
 | 4 | Minor | BTC completion rejects notes whose shielded value is zero after fees. |
 | 5 | Minor | A configured basis-point fee charges at least one base unit for every nonzero amount. SDK/Web fee previews use the same rule. |
-| 6 | Discussion | SPL shield and unshield synchronize `PoolState.total_shielded` when the registered mint is the pool zkBTC mint. Other token totals remain isolated in `TokenConfig`. |
+| 6 | Discussion | All zkBTC shield, unshield, BTC deposit, redeem, and cancellation paths synchronize `PoolState.total_shielded` from the canonical zkBTC `TokenConfig`. This also reconciles legacy SPL shields that updated only `TokenConfig`; other token totals remain isolated there. |
 | 7 | Critical | Redemption completion binds the burn mint and token config to the token recorded in the request. |
 | 8 | Discussion | Redemption requests reject OP_RETURN recipient scripts. Completion applies zero-value OP_RETURN policy before recipient matching. |
 | 9 | Medium | The configured pool P2TR script is validated against the Ika x-only custody key. |
